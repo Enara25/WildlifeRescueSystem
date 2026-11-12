@@ -11,24 +11,20 @@ import model.Equipment;
 import model.IncidentStatus;
 import model.Location;
 import model.LocationRisk;
-import model.PriorityLevel;
 import model.Reporter;
 import model.RescueIncident;
 import model.RescueTeam;
 import model.Reptile;
 import model.TeamStatus;
-import service.IncidentManager;
-import service.PriorityCalculator;
-import service.TeamMatcher;
-import ui.InputValidator;
+import service.RescueCoordinator;
 
 import java.util.List;
 import java.util.Set;
 
 /**
  * Entry point of the application: Java starts running the program from main().
- * For now it runs a short demo of the model and service classes.
- * It will be replaced by the console menu once RescueCoordinator is built.
+ * For now it runs a short demo through the RescueCoordinator.
+ * It will be replaced by the console menu later.
  */
 public class Main {
 
@@ -37,8 +33,7 @@ public class Main {
     public static void main(String[] args) {
         System.out.println("Urban Wildlife Rescue Coordination System - starting...");
 
-        // EXCEPTION HANDLING: runDemo() declares "throws WildlifeRescueException".
-        // Catching the PARENT class catches all 8 custom exceptions (polymorphism).
+        // EXCEPTION HANDLING: catching the PARENT class catches all 8 custom exceptions.
         try {
             runDemo();
         } catch (WildlifeRescueException e) {
@@ -47,72 +42,51 @@ public class Main {
     }
 
     private static void runDemo() throws WildlifeRescueException {
-        Reporter reporter = new Reporter("Nimal Perera", "0771234567", "nimal@example.com");
+        // The coordinator is the only object Main needs: it uses the helpers for us.
+        RescueCoordinator coordinator = new RescueCoordinator();
 
-        // POLYMORPHISM: the variable type is Animal (the parent), but each object is
-        // a Bird, Reptile or Mammal. owl.getRiskFactor() runs the Bird version.
+        // Register Rescue Team
+        coordinator.registerTeam(new RescueTeam("T01", List.of("Kasun", "Dilini"),
+                Set.of(AnimalType.BIRD, AnimalType.MAMMAL), Set.of("Bird handling", "Mammal handling"),
+                List.of(new Equipment("Animal carrier"), new Equipment("Net")), 2, TeamStatus.AVAILABLE));
+        coordinator.registerTeam(new RescueTeam("T02", List.of("Ruwan"),
+                Set.of(AnimalType.REPTILE), Set.of("Venomous reptile handling"),
+                List.of(new Equipment("Snake hook")), 1, TeamStatus.AVAILABLE));
+
+        // Report Incident (POLYMORPHISM: each Animal variable holds a Bird or Reptile)
+        Reporter reporter = new Reporter("Nimal Perera", "0771234567", "nimal@example.com");
         Animal owl = new Bird("Barn owl", AnimalCondition.INJURED, false);
         Animal cobra = new Reptile("Cobra", AnimalCondition.DISPLACED, true);
-        Animal monkey = Animal.create(InputValidator.parseAnimalType("mammal"), "Toque macaque",
-                InputValidator.parseCondition("trapped"), false);
-
-        RescueIncident i1 = new RescueIncident(owl, new Location("Galle Road, Colombo 3", LocationRisk.HIGH),
+        RescueIncident owlIncident = new RescueIncident(owl, new Location("Galle Road, Colombo 3", LocationRisk.HIGH),
                 1, true, List.of(new Equipment("Animal carrier")), reporter);
-        RescueIncident i2 = new RescueIncident(cobra, new Location("Garden, Nugegoda", LocationRisk.MEDIUM),
+        RescueIncident cobraIncident = new RescueIncident(cobra, new Location("Garden, Nugegoda", LocationRisk.MEDIUM),
                 1, true, List.of(new Equipment("Snake hook")), reporter);
-        RescueIncident i3 = new RescueIncident(monkey, new Location("Rooftop, Kandy", LocationRisk.HIGH),
-                2, false, List.of(new Equipment("Climbing gear")), reporter);
+        coordinator.reportIncident(owlIncident);
+        coordinator.reportIncident(cobraIncident);
 
-        // SERVICES: one object of each, used for all incidents.
-        PriorityCalculator calculator = new PriorityCalculator();
-        IncidentManager manager = new IncidentManager();
-        TeamMatcher matcher = new TeamMatcher();
-
-        // 1. Assess each incident's priority, then store it.
-        System.out.println("\nPriority assessment:");
-        for (RescueIncident incident : List.of(i1, i2, i3)) {
-            PriorityLevel level = calculator.assess(incident);
-            manager.addIncident(incident);
-            System.out.println("  " + incident.getId() + " " + incident.getAnimal().getSpecies()
-                    + " -> score " + incident.getPriorityScore() + " = " + level);
-        }
-
-        RescueTeam birdTeam = new RescueTeam("T01", List.of("Kasun", "Dilini"),
-                Set.of(AnimalType.BIRD, AnimalType.MAMMAL), Set.of("Bird handling", "Mammal handling"),
-                List.of(new Equipment("Animal carrier"), new Equipment("Net")), 2, TeamStatus.AVAILABLE);
-        RescueTeam reptileTeam = new RescueTeam("T02", List.of("Ruwan"),
-                Set.of(AnimalType.REPTILE), Set.of("Venomous reptile handling"),
-                List.of(new Equipment("Snake hook")), 1, TeamStatus.AVAILABLE);
-        List<RescueTeam> teams = List.of(birdTeam, reptileTeam);
-
-        // 2. Most urgent first: find suitable teams and assign the best one.
-        //    If no team is suitable, the incident stays PENDING_ASSIGNMENT.
-        System.out.println("\nTeam matching:");
-        for (RescueIncident incident : manager.getPending()) {
-            List<RescueTeam> suitable = matcher.findSuitableTeams(incident, teams);
+        // Assign Rescue Team: take the best suitable team for each incident
+        for (RescueIncident incident : coordinator.getAllIncidents()) {
+            List<RescueTeam> suitable = coordinator.findTeams(incident.getId());
             if (suitable.isEmpty()) {
-                System.out.println("  " + incident.getId() + ": no suitable team, stays PENDING_ASSIGNMENT");
-                continue;
+                System.out.println(incident.getId() + ": no suitable team, stays PENDING_ASSIGNMENT");
+            } else {
+                coordinator.assignTeam(incident.getId(), suitable.get(0).getId());
+                System.out.println(incident.getId() + ": assigned to " + suitable.get(0).getId());
             }
-            RescueTeam best = suitable.get(0);
-            best.addIncident(incident);
-            incident.assignTeam(best);
-            incident.updateStatus(IncidentStatus.ASSIGNED);
-            manager.removeFromQueue(incident);
-            System.out.println("  " + incident.getId() + ": assigned to " + best.getId());
         }
 
-        // 3. Show everything, most urgent first (sorted by RescueIncident.compareTo()).
-        System.out.println("\nIncidents:");
-        for (RescueIncident incident : manager.getAll()) {
-            System.out.println("  " + incident);
-        }
+        // Update Incident Status: the owl rescue is finished
+        coordinator.updateStatus(owlIncident.getId(), IncidentStatus.COMPLETED);
 
-        // 4. Exception check: adding the same incident twice is rejected, not a crash.
+        // Generate Rescue Report
+        coordinator.generateReport();
+
+        // Exception check: a second team with the same ID is rejected, not a crash.
         try {
-            manager.addIncident(i1);
+            coordinator.registerTeam(new RescueTeam("T01", List.of("Amal"), Set.of(AnimalType.BIRD),
+                    Set.of(), List.of(), 1, TeamStatus.AVAILABLE));
         } catch (WildlifeRescueException e) {
-            System.out.println("\nDuplicate check -> " + e.getMessage());
+            System.out.println("Duplicate team check -> " + e.getMessage());
         }
     }
 }

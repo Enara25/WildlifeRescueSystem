@@ -1,0 +1,161 @@
+package service;
+
+import exception.DuplicateIncidentException;
+import exception.InvalidPriorityException;
+import exception.InvalidTeamException;
+import exception.MissingEquipmentException;
+import exception.TeamUnavailableException;
+import model.IncidentStatus;
+import model.RescueIncident;
+import model.RescueTeam;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The main CONTROLLER of the system: the menu talks only to this class, and this
+ * class passes each job to the right helper object.
+ *
+ * OOP concepts used here:
+ *  - COMPOSITION / AGGREGATION: the coordinator HAS an IncidentManager, a
+ *    PriorityCalculator and a TeamMatcher (fields), and a list of teams.
+ *  - SINGLE RESPONSIBILITY: each helper does one job (store, score, match);
+ *    the coordinator only joins them together in the right order.
+ *  - ENCAPSULATION: all fields are private; other classes use the public methods.
+ *
+ * Each public method matches one use case in the use case diagram.
+ */
+public class RescueCoordinator {
+
+    // "final" = the field always points to the same helper object after the constructor.
+    private final IncidentManager incidentManager = new IncidentManager();
+    private final PriorityCalculator priorityCalculator = new PriorityCalculator();
+    private final TeamMatcher teamMatcher = new TeamMatcher();
+    private final List<RescueTeam> teams = new ArrayList<>();
+
+    // ---------------------------------------------------------------- Report Incident
+
+    /**
+     * Use case: Report Incident.
+     * The priority is assessed FIRST so the queue can sort the incident into place,
+     * then it is stored. A duplicate ID is rejected with DuplicateIncidentException.
+     */
+    public void reportIncident(RescueIncident incident)
+            throws DuplicateIncidentException, InvalidPriorityException {
+        priorityCalculator.assess(incident);
+        incidentManager.addIncident(incident);
+    }
+
+    // ---------------------------------------------------------------- Register Rescue Team
+
+    /** Use case: Register Rescue Team. Two teams cannot share the same ID. */
+    public void registerTeam(RescueTeam team) throws InvalidTeamException {
+        if (findTeam(team.getId()) != null) {
+            throw new InvalidTeamException("Team ID " + team.getId() + " already exists");
+        }
+        teams.add(team);
+    }
+
+    // ---------------------------------------------------------------- Assign Rescue Team
+
+    /**
+     * Use case: Search Available Teams (included in Assign Rescue Team).
+     * Returns the suitable teams, best match first. An empty list means
+     * "no suitable team", so the incident stays PENDING_ASSIGNMENT.
+     */
+    public List<RescueTeam> findTeams(String incidentId) {
+        RescueIncident incident = getIncident(incidentId);
+        return teamMatcher.findSuitableTeams(incident, teams);
+    }
+
+    /**
+     * Use case: Assign Rescue Team.
+     * Order matters: team.addIncident() runs first because it checks availability
+     * and equipment and throws if something is wrong. Only if it succeeds do we
+     * link the incident to the team and mark it ASSIGNED.
+     */
+    public void assignTeam(String incidentId, String teamId)
+            throws TeamUnavailableException, MissingEquipmentException {
+        RescueIncident incident = getIncident(incidentId);
+        RescueTeam team = getTeam(teamId);
+
+        team.addIncident(incident);                      // may throw: nothing is changed then
+        incident.assignTeam(team);
+        incident.updateStatus(IncidentStatus.ASSIGNED);
+        incidentManager.removeFromQueue(incident);       // no longer waiting for a team
+    }
+
+    // ---------------------------------------------------------------- Update Incident Status
+
+    /**
+     * Use case: Update Incident Status.
+     * When a rescue is COMPLETED it is removed from the team's workload,
+     * which frees the team to take a new incident.
+     */
+    public void updateStatus(String incidentId, IncidentStatus newStatus) {
+        RescueIncident incident = getIncident(incidentId);
+        incident.updateStatus(newStatus);               // throws if already COMPLETED
+
+        if (newStatus == IncidentStatus.COMPLETED && incident.getAssignedTeam() != null) {
+            incident.getAssignedTeam().completeIncident(incident);
+        }
+    }
+
+    // ---------------------------------------------------------------- Generate Rescue Report
+
+    /** Use case: Generate Rescue Report. Prints completed and pending incidents. */
+    public void generateReport() {
+        List<RescueIncident> completed = incidentManager.getByStatus(IncidentStatus.COMPLETED);
+        List<RescueIncident> pending = incidentManager.getByStatus(IncidentStatus.PENDING_ASSIGNMENT);
+
+        System.out.println("===== Rescue Report =====");
+        System.out.println("Completed rescues: " + completed.size());
+        for (RescueIncident incident : completed) {
+            System.out.println("  " + incident);
+        }
+        System.out.println("Pending rescues: " + pending.size());
+        for (RescueIncident incident : pending) {
+            System.out.println("  " + incident);
+        }
+    }
+
+    // ---------------------------------------------------------------- View Incident / helpers
+
+    /** Use case: View Incident. All incidents, most urgent first. */
+    public List<RescueIncident> getAllIncidents() {
+        return incidentManager.getAll();
+    }
+
+    /** Returns a copy of the team list, so other classes cannot add or remove teams directly. */
+    public List<RescueTeam> getTeams() {
+        return new ArrayList<>(teams);
+    }
+
+    /** Finds an incident by ID or throws an error with a clear message. */
+    public RescueIncident getIncident(String incidentId) {
+        RescueIncident incident = incidentManager.findById(incidentId);
+        if (incident == null) {
+            throw new IllegalArgumentException("Incident not found: " + incidentId);
+        }
+        return incident;
+    }
+
+    /** Finds a team by ID or throws an error with a clear message. */
+    public RescueTeam getTeam(String teamId) {
+        RescueTeam team = findTeam(teamId);
+        if (team == null) {
+            throw new IllegalArgumentException("Team not found: " + teamId);
+        }
+        return team;
+    }
+
+    // private helper: returns null when there is no team with that ID
+    private RescueTeam findTeam(String teamId) {
+        for (RescueTeam team : teams) {
+            if (team.getId().equalsIgnoreCase(teamId.trim())) {
+                return team;
+            }
+        }
+        return null;
+    }
+}
