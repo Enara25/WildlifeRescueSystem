@@ -1,0 +1,5 @@
+incidentId,animalType,species,condition,specialTrait,location,locationRisk,animalCount,immediateDanger,requiredEquipment,reporterName,reporterPhone,reporterEmail,status,assignedTeam
+INC-0001,BIRD,Barn owl,INJURED,false,Galle Road Colombo 3,HIGH,1,true,Animal carrier,Nimal Perera,0771234567,nimal@example.com,PENDING_ASSIGNMENT,
+INC-0002,REPTILE,Cobra,DISPLACED,true,Garden Nugegoda,MEDIUM,1,true,Snake hook,Kumari Silva,0712345678,kumari@example.com,PENDING_ASSIGNMENT,
+INC-0003,MAMMAL,Toque macaque,TRAPPED,false,Rooftop Kandy,HIGH,2,false,Climbing gear,Ravi Fernando,0759876543,,PENDING_ASSIGNMENT,
+INC-0004,BIRD,Pigeon,ABANDONED,true,Park Battaramulla,LOW,3,false,Net,Dilan Jayasuriya,0764567890,,PENDING_ASSIGNMENT,

@@ -1,0 +1,5 @@
+teamId,members,animalTypes,skills,equipment,maxIncidents,status
+T01,Kasun;Dilini,BIRD;MAMMAL,Bird handling;Mammal handling,Animal carrier;Net,2,AVAILABLE
+T02,Ruwan,REPTILE,Venomous reptile handling,Snake hook;Gloves,1,AVAILABLE
+T03,Saman;Ayesha;Tharindu,MAMMAL,Mammal handling;Tree climbing,Climbing gear;Animal carrier,3,AVAILABLE
+T04,Nadeesha,BIRD,Bird handling,Net,1,UNAVAILABLE
