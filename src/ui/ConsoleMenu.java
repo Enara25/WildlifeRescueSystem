@@ -4,6 +4,7 @@
  */
 package ui;
 
+import exception.InvalidAnimalTypeException;
 import exception.WildlifeRescueException;
 import model.Animal;
 import model.AnimalCondition;
@@ -14,9 +15,14 @@ import model.Location;
 import model.LocationRisk;
 import model.Reporter;
 import model.RescueIncident;
+import model.RescueTeam;
+import model.TeamStatus;
 import service.RescueCoordinator;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The text menu the user works with (the "user interface" layer).
@@ -43,8 +49,12 @@ public class ConsoleMenu {
             System.out.println("1. Report incident");
             System.out.println("2. View incidents");
             System.out.println("3. Update incident status");
+            System.out.println("4. Register rescue team");
+            System.out.println("5. View teams");
+            System.out.println("6. Assign rescue team");
+            System.out.println("7. Generate rescue report");
             System.out.println("0. Exit");
-            int choice = InputValidator.readInt("Choose: ", 0, 3);
+            int choice = InputValidator.readInt("Choose: ", 0, 7);
             if (choice == 0) {
                 System.out.println("Goodbye.");
                 return;
@@ -62,6 +72,18 @@ public class ConsoleMenu {
                         break;
                     case 3:
                         updateStatus();
+                        break;
+                    case 4:
+                        registerTeam();
+                        break;
+                    case 5:
+                        viewTeams();
+                        break;
+                    case 6:
+                        assignTeam();
+                        break;
+                    case 7:
+                        coordinator.generateReport();
                         break;
                 }
             } catch (WildlifeRescueException | IllegalArgumentException | IllegalStateException e) {
@@ -132,5 +154,102 @@ public class ConsoleMenu {
         coordinator.updateStatus(incident.getId(), newStatus);
         coordinator.saveData();
         System.out.println(incident.getId() + " is now " + newStatus + ".");
+    }
+
+    // ================================================================ teams
+
+    /** Use case: Register Rescue Team. */
+    private void registerTeam() throws WildlifeRescueException {
+        System.out.println("--- Register rescue team ---");
+        String id = InputValidator.readNonEmpty("Team ID: ");
+        List<String> members = splitList(InputValidator.readNonEmpty("Members (comma separated): "));
+        Set<AnimalType> animalTypes = readAnimalTypes();
+        Set<String> skills = new LinkedHashSet<>(splitList(
+                InputValidator.readOptional("Skills (comma separated): ")));
+        List<Equipment> equipment = InputValidator.readEquipmentList("Equipment (comma separated, or none): ");
+        int max = InputValidator.readInt("Maximum incidents at once: ", 1, 20);
+
+        RescueTeam team = new RescueTeam(id, members, animalTypes, skills, equipment, max, TeamStatus.AVAILABLE);
+        coordinator.registerTeam(team);              // throws if the ID already exists
+        coordinator.saveData();
+        System.out.println("Team " + team.getId() + " registered.");
+    }
+
+    private void viewTeams() {
+        List<RescueTeam> teams = coordinator.getTeams();
+        if (teams.isEmpty()) {
+            System.out.println("No teams registered.");
+            return;
+        }
+        for (RescueTeam team : teams) {
+            System.out.println(team);
+        }
+    }
+
+    /**
+     * Use case: Assign Rescue Team (includes Search Available Teams).
+     * If no team is suitable, the incident simply stays PENDING_ASSIGNMENT.
+     */
+    private void assignTeam() throws WildlifeRescueException {
+        List<RescueIncident> pending = new ArrayList<>();
+        for (RescueIncident incident : coordinator.getAllIncidents()) {
+            if (incident.getStatus() == IncidentStatus.PENDING_ASSIGNMENT) {
+                pending.add(incident);
+            }
+        }
+        if (pending.isEmpty()) {
+            System.out.println("No incidents are waiting for a team.");
+            return;
+        }
+        System.out.println("--- Pending incidents (most urgent first) ---");
+        for (RescueIncident incident : pending) {
+            System.out.println(incident);
+        }
+        String id = InputValidator.readNonEmpty("Incident ID: ");
+        List<RescueTeam> suitable = coordinator.findTeams(id);
+        if (suitable.isEmpty()) {
+            System.out.println("No suitable team available. The incident stays PENDING_ASSIGNMENT.");
+            return;
+        }
+
+        System.out.println("--- Suitable teams (best match first) ---");
+        for (int i = 0; i < suitable.size(); i++) {
+            System.out.println((i + 1) + ". " + suitable.get(i));
+        }
+        int choice = InputValidator.readInt("Choose a team: ", 1, suitable.size());
+        RescueTeam team = suitable.get(choice - 1);  // the list starts at 0, the menu at 1
+
+        coordinator.assignTeam(id, team.getId());    // throws if unavailable / missing equipment
+        coordinator.saveData();
+        System.out.println("Team " + team.getId() + " assigned to " + coordinator.getIncident(id).getId() + ".");
+    }
+
+    // ================================================================ helpers
+
+    /** Keeps asking until every animal type typed is valid, e.g. "bird, mammal". */
+    private Set<AnimalType> readAnimalTypes() {
+        while (true) {
+            String text = InputValidator.readNonEmpty("Animal types (comma separated, e.g. bird, mammal): ");
+            try {
+                Set<AnimalType> types = new LinkedHashSet<>();
+                for (String part : splitList(text)) {
+                    types.add(InputValidator.parseAnimalType(part));
+                }
+                return types;
+            } catch (InvalidAnimalTypeException e) {
+                System.out.println("  Invalid input: " + e.getMessage());
+            }
+        }
+    }
+
+    /** "Kasun, Dilini" -> [Kasun, Dilini] */
+    private List<String> splitList(String text) {
+        List<String> items = new ArrayList<>();
+        for (String part : text.split(",")) {
+            if (!part.isBlank()) {
+                items.add(part.trim());
+            }
+        }
+        return items;
     }
 }
