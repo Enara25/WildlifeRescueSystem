@@ -52,11 +52,25 @@ public class RescueIncident implements Identifiable, Comparable<RescueIncident> 
     private IncidentStatus status;
     private RescueTeam assignedTeam;        // null until a team is assigned
 
+    // CONSTRUCTOR OVERLOADING: two constructors with different parameters.
+    // This one is for a NEW report: it creates the next ID and passes it to the
+    // other constructor with this(...), so the checking code is written only once.
+    public RescueIncident(Animal animal, Location location, int animalCount, boolean immediateDanger,
+                          List<Equipment> requiredEquipment, Reporter reporter) throws MissingLocationException {
+        this(generateId(), animal, location, animalCount, immediateDanger, requiredEquipment, reporter);
+    }
+
+    // This one is used when LOADING an incident from the CSV file: it keeps the
+    // saved ID, so the same incident has the same ID every time the program runs.
     // The constructor validates every input, so an invalid incident can never exist.
     // A missing location throws our CHECKED custom exception (the user must fix it);
     // other nulls are programming mistakes, so they throw unchecked exceptions.
-    public RescueIncident(Animal animal, Location location, int animalCount, boolean immediateDanger,
-                          List<Equipment> requiredEquipment, Reporter reporter) throws MissingLocationException {
+    public RescueIncident(String incidentId, Animal animal, Location location, int animalCount,
+                          boolean immediateDanger, List<Equipment> requiredEquipment, Reporter reporter)
+            throws MissingLocationException {
+        if (incidentId == null || !incidentId.trim().toUpperCase().matches("INC-\\d+")) {
+            throw new IllegalArgumentException("Invalid incident ID: " + incidentId);
+        }
         if (animal == null) {
             throw new IllegalArgumentException("Animal must not be null");
         }
@@ -69,7 +83,8 @@ public class RescueIncident implements Identifiable, Comparable<RescueIncident> 
         if (reporter == null) {
             throw new IllegalArgumentException("Reporter must not be null");
         }
-        this.incidentId = generateId();     // requirement: unique ID for each report
+        this.incidentId = incidentId.trim().toUpperCase();
+        reserveId(this.incidentId);         // a loaded ID is never given out again
         this.animal = animal;
         this.location = location;
         this.animalCount = animalCount;
@@ -90,6 +105,17 @@ public class RescueIncident implements Identifiable, Comparable<RescueIncident> 
      */
     private static synchronized String generateId() {
         return String.format("INC-%04d", nextId++);
+    }
+
+    /**
+     * Moves the counter past an ID loaded from the file. Example: after loading
+     * INC-0004, the next new report gets INC-0005, not a duplicate INC-0001.
+     */
+    private static synchronized void reserveId(String id) {
+        int number = Integer.parseInt(id.substring(4)); // the digits after "INC-"
+        if (number >= nextId) {
+            nextId = number + 1;
+        }
     }
 
     // Required by the Identifiable interface.

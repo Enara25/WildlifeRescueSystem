@@ -5,6 +5,7 @@ import exception.InvalidPriorityException;
 import exception.InvalidTeamException;
 import exception.MissingEquipmentException;
 import exception.TeamUnavailableException;
+import exception.WildlifeRescueException;
 import model.IncidentStatus;
 import model.RescueIncident;
 import model.RescueTeam;
@@ -31,7 +32,22 @@ public class RescueCoordinator {
     private final IncidentManager incidentManager = new IncidentManager();
     private final PriorityCalculator priorityCalculator = new PriorityCalculator();
     private final TeamMatcher teamMatcher = new TeamMatcher();
+    private final FileManager fileManager = new FileManager("teams.csv", "incidents.csv");
     private final List<RescueTeam> teams = new ArrayList<>();
+
+    // ---------------------------------------------------------------- Load data
+
+    /**
+     * Loads the saved teams and incidents when the program starts.
+     * Teams first, because each assigned incident is linked to its team.
+     * Every loaded incident gets its priority assessed again, so the queue is in order.
+     */
+    public void loadData() throws WildlifeRescueException {
+        teams.addAll(fileManager.loadTeams());
+        for (RescueIncident incident : fileManager.loadIncidents(teams)) {
+            reportIncident(incident);
+        }
+    }
 
     // ---------------------------------------------------------------- Report Incident
 
