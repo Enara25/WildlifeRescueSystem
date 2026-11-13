@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -203,6 +204,16 @@ public class FileManager {
                     teamId));
         }
         writeLines(incidentsFile, lines);
+    }
+
+    /**
+     * Writes the rescue report to a new file named with today's date,
+     * e.g. rescue_report_2026-11-13.txt, and returns the file name.
+     */
+    public String writeReport(List<String> lines) throws WildlifeRescueException {
+        String fileName = "rescue_report_" + LocalDate.now() + ".txt";
+        writeLines(fileName, lines);
+        return fileName;
     }
 
     /**

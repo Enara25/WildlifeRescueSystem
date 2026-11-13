@@ -10,6 +10,7 @@ import model.IncidentStatus;
 import model.RescueIncident;
 import model.RescueTeam;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -125,19 +126,35 @@ public class RescueCoordinator {
 
     // ---------------------------------------------------------------- Generate Rescue Report
 
-    /** Use case: Generate Rescue Report. Prints completed and pending incidents. */
+    /**
+     * Use case: Generate Rescue Report.
+     * Groups the incidents into Completed and Pending, shows the report on screen
+     * and saves it to a dated text file. If the file cannot be written, the
+     * report is still shown on screen (alternative path 3a).
+     */
     public void generateReport() {
         List<RescueIncident> completed = incidentManager.getByStatus(IncidentStatus.COMPLETED);
         List<RescueIncident> pending = incidentManager.getByStatus(IncidentStatus.PENDING_ASSIGNMENT);
 
-        System.out.println("===== Rescue Report =====");
-        System.out.println("Completed rescues: " + completed.size());
+        List<String> lines = new ArrayList<>();
+        lines.add("===== Rescue Report " + LocalDate.now() + " =====");
+        lines.add("Completed rescues: " + completed.size());
         for (RescueIncident incident : completed) {
-            System.out.println("  " + incident);
+            lines.add("  " + incident);
         }
-        System.out.println("Pending rescues: " + pending.size());
+        lines.add("Pending rescues: " + pending.size());
         for (RescueIncident incident : pending) {
-            System.out.println("  " + incident);
+            lines.add("  " + incident);
+        }
+
+        for (String line : lines) {
+            System.out.println(line);
+        }
+        try {
+            String fileName = fileManager.writeReport(lines);
+            System.out.println("Report saved to " + fileName);
+        } catch (WildlifeRescueException e) {
+            System.out.println("Error: " + e.getMessage() + " - report shown on screen only");
         }
     }
 
