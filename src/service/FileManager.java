@@ -5,10 +5,14 @@ import exception.WildlifeRescueException;
 import model.Animal;
 import model.AnimalCondition;
 import model.AnimalType;
+import model.Bird;
+import model.Equipment;
 import model.IncidentStatus;
 import model.Location;
 import model.LocationRisk;
+import model.Mammal;
 import model.Reporter;
+import model.Reptile;
 import model.RescueIncident;
 import model.RescueTeam;
 import model.TeamStatus;
@@ -17,6 +21,7 @@ import ui.InputValidator;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -146,6 +151,102 @@ public class FileManager {
             incident.updateStatus(status);
         }
         return incident;
+    }
+
+    // ================================================================ save
+
+    /** Writes all teams to the teams file, replacing what was there. */
+    public void saveTeams(List<RescueTeam> teams) throws WildlifeRescueException {
+        List<String> lines = new ArrayList<>();
+        lines.add("teamId,members,animalTypes,skills,equipment,maxIncidents,status");
+        for (RescueTeam team : teams) {
+            List<String> types = new ArrayList<>();
+            for (AnimalType type : team.getAnimalTypes()) {
+                types.add(type.name());
+            }
+            lines.add(String.join(COLUMN_SEP,
+                    team.getId(),
+                    String.join(LIST_SEP, team.getMembers()),
+                    String.join(LIST_SEP, types),
+                    String.join(LIST_SEP, team.getSkills()),
+                    equipmentText(team.getEquipment()),
+                    String.valueOf(team.getMaxIncidents()),
+                    team.getStatus().name()));
+        }
+        writeLines(teamsFile, lines);
+    }
+
+    /** Writes all incidents to the incidents file, replacing what was there. */
+    public void saveIncidents(List<RescueIncident> incidents) throws WildlifeRescueException {
+        List<String> lines = new ArrayList<>();
+        lines.add("incidentId,animalType,species,condition,specialTrait,location,locationRisk,animalCount,"
+                + "immediateDanger,requiredEquipment,reporterName,reporterPhone,reporterEmail,status,assignedTeam");
+        for (RescueIncident incident : incidents) {
+            Animal animal = incident.getAnimal();
+            Reporter reporter = incident.getReporter();
+            String teamId = (incident.getAssignedTeam() == null) ? "" : incident.getAssignedTeam().getId();
+            lines.add(String.join(COLUMN_SEP,
+                    incident.getId(),
+                    animal.getType().name(),
+                    clean(animal.getSpecies()),
+                    animal.getCondition().name(),
+                    String.valueOf(specialTrait(animal)),
+                    clean(incident.getLocation().getAddress()),
+                    incident.getLocation().getRisk().name(),
+                    String.valueOf(incident.getAnimalCount()),
+                    String.valueOf(incident.isImmediateDanger()),
+                    equipmentText(incident.getRequiredEquipment()),
+                    clean(reporter.getName()),
+                    clean(reporter.getPhone()),
+                    clean(reporter.getEmail()),
+                    incident.getStatus().name(),
+                    teamId));
+        }
+        writeLines(incidentsFile, lines);
+    }
+
+    /**
+     * The yes/no fact that depends on the animal type (can fly / venomous / aggressive).
+     * instanceof checks which SUBCLASS the object really is, then a CAST lets us
+     * call the method that only that subclass has.
+     */
+    private boolean specialTrait(Animal animal) {
+        if (animal instanceof Bird) {
+            return ((Bird) animal).canFly();
+        }
+        if (animal instanceof Mammal) {
+            return ((Mammal) animal).isAggressive();
+        }
+        return ((Reptile) animal).isVenomous();
+    }
+
+    private String equipmentText(List<Equipment> equipment) {
+        List<String> names = new ArrayList<>();
+        for (Equipment item : equipment) {
+            names.add(clean(item.getName()));
+        }
+        return String.join(LIST_SEP, names);
+    }
+
+    /** Removes "," and ";" from free text so it cannot break the file's columns. */
+    private String clean(String text) {
+        return (text == null) ? "" : text.replace(COLUMN_SEP, " ").replace(LIST_SEP, " ").trim();
+    }
+
+    /**
+     * Saves safely: write everything to a temporary file first, then replace the
+     * real file in one step. If the program stops halfway through writing, the
+     * old file is still complete (it never ends up half-written).
+     */
+    private void writeLines(String fileName, List<String> lines) throws WildlifeRescueException {
+        Path target = Path.of(fileName);
+        Path temp = Path.of(fileName + ".tmp");
+        try {
+            Files.write(temp, lines);
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new WildlifeRescueException("Could not save " + fileName, e);
+        }
     }
 
     // ================================================================ small helpers

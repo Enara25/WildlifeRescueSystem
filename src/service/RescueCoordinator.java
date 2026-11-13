@@ -62,6 +62,12 @@ public class RescueCoordinator {
         incidentManager.addIncident(incident);
     }
 
+    /** Saves all teams and incidents to the CSV files. Called after every change. */
+    public void saveData() throws WildlifeRescueException {
+        fileManager.saveTeams(teams);
+        fileManager.saveIncidents(incidentManager.getAll());
+    }
+
     // ---------------------------------------------------------------- Register Rescue Team
 
     /** Use case: Register Rescue Team. Two teams cannot share the same ID. */

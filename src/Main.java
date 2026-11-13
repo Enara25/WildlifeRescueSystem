@@ -22,7 +22,8 @@ import java.util.Set;
 
 /**
  * Entry point of the application: Java starts running the program from main().
- * For now it loads the CSV files and runs a short demo through the RescueCoordinator.
+ * For now it loads the CSV files, runs a short demo through the RescueCoordinator
+ * and saves the results back to the files.
  * It will be replaced by the console menu later.
  */
 public class Main {
@@ -74,6 +75,10 @@ public class Main {
 
         // Update Incident Status: the owl rescue is finished
         coordinator.updateStatus(owlIncident.getId(), IncidentStatus.COMPLETED);
+
+        // Save everything, so the next run starts from where this one finished.
+        coordinator.saveData();
+        System.out.println("Saved teams.csv and incidents.csv");
 
         // Generate Rescue Report
         coordinator.generateReport();
