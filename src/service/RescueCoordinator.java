@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.logging.Logger;
 
 /**
  * The main CONTROLLER of the system: the menu talks only to this class, and this
@@ -41,6 +42,10 @@ public class RescueCoordinator {
     private final TeamMatcher teamMatcher = new TeamMatcher();
     private final FileManager fileManager = new FileManager("teams.csv", "incidents.csv");
     private final List<RescueTeam> teams = new ArrayList<>();
+
+    // LOGGING: one shared Logger for the class (static). It records what the system
+    // did, so actions and problems can be checked later. Main sends it to a log file.
+    private static final Logger LOG = Logger.getLogger(RescueCoordinator.class.getName());
 
     // number of worker threads used for concurrent processing
     private static final int THREADS = 4;
@@ -119,6 +124,7 @@ public class RescueCoordinator {
         } catch (ExecutionException e) {
             // The task's own exception is wrapped inside; show the real message.
             System.out.println("Warning - " + e.getCause().getMessage());
+            LOG.warning("Task failed: " + e.getCause().getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // keep the "interrupted" signal for the caller
             throw new WildlifeRescueException("Processing was interrupted", e);
@@ -136,6 +142,7 @@ public class RescueCoordinator {
             throws DuplicateIncidentException, InvalidPriorityException {
         priorityCalculator.assess(incident);
         incidentManager.addIncident(incident);
+        LOG.info("Incident reported: " + incident.getId() + " priority " + incident.getPriorityLevel());
     }
 
     /** Saves all teams and incidents to the CSV files. Called after every change. */
@@ -152,6 +159,7 @@ public class RescueCoordinator {
             throw new InvalidTeamException("Team ID " + team.getId() + " already exists");
         }
         teams.add(team);
+        LOG.info("Team registered: " + team.getId());
     }
 
     // ---------------------------------------------------------------- Assign Rescue Team
@@ -181,6 +189,7 @@ public class RescueCoordinator {
         incident.assignTeam(team);
         incident.updateStatus(IncidentStatus.ASSIGNED);
         incidentManager.removeFromQueue(incident);       // no longer waiting for a team
+        LOG.info("Team " + team.getId() + " assigned to " + incident.getId());
     }
 
     // ---------------------------------------------------------------- Update Incident Status
@@ -197,6 +206,7 @@ public class RescueCoordinator {
         if (newStatus == IncidentStatus.COMPLETED && incident.getAssignedTeam() != null) {
             incident.getAssignedTeam().completeIncident(incident);
         }
+        LOG.info("Status of " + incident.getId() + " changed to " + newStatus);
     }
 
     // ---------------------------------------------------------------- Generate Rescue Report

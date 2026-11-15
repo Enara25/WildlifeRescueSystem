@@ -31,3 +31,5 @@ bin/
 ### Program output ###
 rescue_report_*.txt
 *.tmp
+*.log
+*.log.lck

@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Logger;
 
 /**
  * Reads and writes the CSV files, so data is kept between runs (persistence).
@@ -43,6 +44,8 @@ public class FileManager {
     // static final = constants, shared by all FileManager objects
     private static final String COLUMN_SEP = ",";
     private static final String LIST_SEP = ";";
+
+    private static final Logger LOG = Logger.getLogger(FileManager.class.getName());
 
     private final String teamsFile;
     private final String incidentsFile;
@@ -71,7 +74,7 @@ public class FileManager {
                 teams.add(parseTeam(lines.get(i), i + 1));
             } catch (WildlifeRescueException | IllegalArgumentException e) {
                 // multi-catch: one block handles both kinds of error
-                System.out.println("Warning - skipped " + teamsFile + " line " + (i + 1) + ": " + e.getMessage());
+                warn("Warning - skipped " + teamsFile + " line " + (i + 1) + ": " + e.getMessage());
             }
         }
         return teams;
@@ -112,7 +115,7 @@ public class FileManager {
             try {
                 incidents.add(parseIncident(lines.get(i), i + 1, teams));
             } catch (WildlifeRescueException | IllegalArgumentException | IllegalStateException e) {
-                System.out.println("Warning - skipped " + incidentsFile + " line " + (i + 1) + ": " + e.getMessage());
+                warn("Warning - skipped " + incidentsFile + " line " + (i + 1) + ": " + e.getMessage());
             }
         }
         return incidents;
@@ -261,6 +264,12 @@ public class FileManager {
     }
 
     // ================================================================ small helpers
+
+    /** Shows a warning to the user and also records it in the log file. */
+    private void warn(String message) {
+        System.out.println(message);
+        LOG.warning(message);
+    }
 
     /** Reads every line of a file. A missing file just means "no data yet" (first run). */
     private List<String> readLines(String fileName) throws WildlifeRescueException {
