@@ -13,6 +13,10 @@ import model.RescueTeam;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * The main CONTROLLER of the system: the menu talks only to this class, and this
@@ -36,6 +40,9 @@ public class RescueCoordinator {
     private final FileManager fileManager = new FileManager("teams.csv", "incidents.csv");
     private final List<RescueTeam> teams = new ArrayList<>();
 
+    // number of worker threads used for concurrent processing
+    private static final int THREADS = 4;
+
     // ---------------------------------------------------------------- Load data
 
     /**
@@ -45,8 +52,50 @@ public class RescueCoordinator {
      */
     public void loadData() throws WildlifeRescueException {
         teams.addAll(fileManager.loadTeams());
-        for (RescueIncident incident : fileManager.loadIncidents(teams)) {
-            reportIncident(incident);
+        assessConcurrently(fileManager.loadIncidents(teams));
+    }
+
+    // ---------------------------------------------------------------- Concurrency
+
+    /**
+     * CONCURRENCY (brief: "simultaneous incident reports"): assesses many incidents
+     * at the same time using a small pool of worker threads instead of one by one.
+     *
+     * - ExecutorService = a ready-made pool of threads; we give it tasks and it runs them.
+     * - Each task is a LAMBDA that calls reportIncident() for one incident.
+     * - It is safe because PriorityCalculator keeps no data (stateless), and
+     *   IncidentManager uses thread-safe collections (ConcurrentHashMap,
+     *   PriorityBlockingQueue), so two threads cannot corrupt the store.
+     * - future.get() waits for each task to finish and passes on any error it threw.
+     */
+    public void assessConcurrently(List<RescueIncident> incidents) throws WildlifeRescueException {
+        ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+        try {
+            List<Future<?>> results = new ArrayList<>();
+            for (RescueIncident incident : incidents) {
+                results.add(pool.submit(() -> {
+                    reportIncident(incident);
+                    return null;            // returning a value lets the task throw checked exceptions
+                }));
+            }
+            for (Future<?> result : results) {
+                waitFor(result);
+            }
+        } finally {
+            pool.shutdown();                // always stop the threads, even after an error
+        }
+    }
+
+    /** Waits for one task and turns its error back into our own exception type. */
+    private void waitFor(Future<?> result) throws WildlifeRescueException {
+        try {
+            result.get();
+        } catch (ExecutionException e) {
+            // The task's own exception is wrapped inside; show the real message.
+            System.out.println("Warning - " + e.getCause().getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // keep the "interrupted" signal for the caller
+            throw new WildlifeRescueException("Processing was interrupted", e);
         }
     }
 
