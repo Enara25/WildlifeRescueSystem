@@ -22,7 +22,9 @@ import service.RescueCoordinator;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The text menu the user works with (the "user interface" layer).
@@ -53,8 +55,9 @@ public class ConsoleMenu {
             System.out.println("5. View teams");
             System.out.println("6. Assign rescue team");
             System.out.println("7. Generate rescue report");
+            System.out.println("8. Find teams for all pending incidents");
             System.out.println("0. Exit");
-            int choice = InputValidator.readInt("Choose: ", 0, 7);
+            int choice = InputValidator.readInt("Choose: ", 0, 8);
             if (choice == 0) {
                 System.out.println("Goodbye.");
                 return;
@@ -84,6 +87,9 @@ public class ConsoleMenu {
                         break;
                     case 7:
                         coordinator.generateReport();
+                        break;
+                    case 8:
+                        findTeamsForAllPending();
                         break;
                 }
             } catch (WildlifeRescueException | IllegalArgumentException | IllegalStateException e) {
@@ -222,6 +228,23 @@ public class ConsoleMenu {
         coordinator.assignTeam(id, team.getId());    // throws if unavailable / missing equipment
         coordinator.saveData();
         System.out.println("Team " + team.getId() + " assigned to " + coordinator.getIncident(id).getId() + ".");
+    }
+
+    /** Shows the suitable teams for every pending incident (searched concurrently). */
+    private void findTeamsForAllPending() throws WildlifeRescueException {
+        Map<String, List<RescueTeam>> answers = coordinator.findTeamsForAllPending();
+        if (answers.isEmpty()) {
+            System.out.println("No incidents are waiting for a team.");
+            return;
+        }
+        // TreeMap sorts by incident ID, so the list prints in order (INC-0001, INC-0002 ...)
+        for (Map.Entry<String, List<RescueTeam>> entry : new TreeMap<>(answers).entrySet()) {
+            List<String> teamIds = new ArrayList<>();
+            for (RescueTeam team : entry.getValue()) {
+                teamIds.add(team.getId());
+            }
+            System.out.println(entry.getKey() + " -> " + (teamIds.isEmpty() ? "no suitable team" : teamIds));
+        }
     }
 
     // ================================================================ helpers

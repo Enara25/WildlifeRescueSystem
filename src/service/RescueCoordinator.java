@@ -13,6 +13,8 @@ import model.RescueTeam;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -84,6 +86,30 @@ public class RescueCoordinator {
         } finally {
             pool.shutdown();                // always stop the threads, even after an error
         }
+    }
+
+    /**
+     * CONCURRENCY: searches suitable teams for every pending incident at the same
+     * time (one task per incident). The answers go into a ConcurrentHashMap,
+     * which many threads can write to safely at once.
+     * Returns: incident ID -> its suitable teams, best match first.
+     */
+    public Map<String, List<RescueTeam>> findTeamsForAllPending() throws WildlifeRescueException {
+        Map<String, List<RescueTeam>> answers = new ConcurrentHashMap<>();
+        ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+        try {
+            List<Future<?>> results = new ArrayList<>();
+            for (RescueIncident incident : incidentManager.getByStatus(IncidentStatus.PENDING_ASSIGNMENT)) {
+                results.add(pool.submit(() ->
+                        answers.put(incident.getId(), teamMatcher.findSuitableTeams(incident, teams))));
+            }
+            for (Future<?> result : results) {
+                waitFor(result);
+            }
+        } finally {
+            pool.shutdown();
+        }
+        return answers;
     }
 
     /** Waits for one task and turns its error back into our own exception type. */
