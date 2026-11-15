@@ -8,6 +8,7 @@ import model.AnimalCondition;
 import model.AnimalType;
 import model.Bird;
 import model.Equipment;
+import model.IncidentStatus;
 import model.Location;
 import model.LocationRisk;
 import model.Mammal;
@@ -17,12 +18,17 @@ import model.RescueIncident;
 import model.RescueTeam;
 import model.Reptile;
 import model.TeamStatus;
+import service.FileManager;
 import service.PriorityCalculator;
 import service.TeamMatcher;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Simple tests for the system. Run this class like any program (it has a main
@@ -36,12 +42,18 @@ public class SystemTest {
     private static int failed = 0;
 
     public static void main(String[] args) throws Exception {
+        Logger.getLogger("").setLevel(Level.OFF);   // keep log messages out of the test output
+
         System.out.println("=== Priority scoring ===");
         testPriorityScores();
         testPriorityLevels();
 
         System.out.println("=== Team matching ===");
         testTeamMatching();
+
+        System.out.println("=== File integrity ===");
+        testSaveAndLoad();
+        testCorruptedFile();
 
         System.out.println();
         System.out.println("Passed: " + passed + "   Failed: " + failed);
@@ -115,6 +127,52 @@ public class SystemTest {
         // A team without the required equipment is refused.
         check("Assigning a team without the equipment throws MissingEquipmentException",
                 throwsError(() -> noHook.addIncident(cobra)));
+    }
+
+    // ================================================================ file integrity
+
+    /** Data saved to the CSV files comes back exactly the same when loaded. */
+    private static void testSaveAndLoad() throws Exception {
+        Path folder = Files.createTempDirectory("rescue-test");      // test files never touch the real data
+        FileManager files = new FileManager(folder.resolve("teams.csv").toString(),
+                folder.resolve("incidents.csv").toString());
+
+        RescueTeam team = team("T9", Set.of(AnimalType.BIRD), "bird handling", List.of("Net"), 2, TeamStatus.AVAILABLE);
+        RescueIncident sparrow = incident(new Bird("Sparrow", AnimalCondition.INJURED, true), LocationRisk.MEDIUM, 2, false);
+        team.addIncident(sparrow);
+        sparrow.assignTeam(team);
+        sparrow.updateStatus(IncidentStatus.ASSIGNED);
+
+        files.saveTeams(List.of(team));
+        files.saveIncidents(List.of(sparrow));
+
+        List<RescueTeam> teams = files.loadTeams();
+        List<RescueIncident> incidents = files.loadIncidents(teams);
+        check("Saved team loads back with the same ID", teams.size() == 1 && teams.get(0).getId().equals("T9"));
+        check("Saved incident loads back with the same ID",
+                incidents.size() == 1 && incidents.get(0).getId().equals(sparrow.getId()));
+        check("Loaded incident keeps its status and team",
+                incidents.get(0).getStatus() == IncidentStatus.ASSIGNED
+                        && incidents.get(0).getAssignedTeam() == teams.get(0));
+        check("Loaded team has the incident back in its workload", teams.get(0).getWorkload() == 1);
+    }
+
+    /** Broken lines are skipped and the good lines still load (no crash). */
+    private static void testCorruptedFile() throws Exception {
+        Path folder = Files.createTempDirectory("rescue-test");
+        Path teamsFile = folder.resolve("teams.csv");
+        Files.write(teamsFile, List.of(
+                "teamId,members,animalTypes,skills,equipment,maxIncidents,status",
+                "T1,Kasun,BIRD,bird handling,Net,2,AVAILABLE",          // good
+                "T2,Ruwan,DRAGON,reptile handling,Hook,1,AVAILABLE",     // invalid animal type
+                "T3,Saman,MAMMAL",                                      // missing columns
+                "T4,Ayesha,MAMMAL,mammal handling,Net,two,AVAILABLE"));  // not a number
+        FileManager files = new FileManager(teamsFile.toString(), folder.resolve("none.csv").toString());
+
+        List<RescueTeam> teams = files.loadTeams();
+        check("Only the 1 good team line is loaded from a corrupted file",
+                teams.size() == 1 && teams.get(0).getId().equals("T1"));
+        check("A missing incidents file loads as empty (first run)", files.loadIncidents(teams).isEmpty());
     }
 
     // ================================================================ helpers

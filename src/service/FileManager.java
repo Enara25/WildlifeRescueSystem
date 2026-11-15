@@ -72,6 +72,8 @@ public class FileManager {
             }
             try {
                 teams.add(parseTeam(lines.get(i), i + 1));
+            } catch (InvalidCsvDataException e) {
+                warn("Warning - skipped " + e.getMessage());        // message already names the file and line
             } catch (WildlifeRescueException | IllegalArgumentException e) {
                 // multi-catch: one block handles both kinds of error
                 warn("Warning - skipped " + teamsFile + " line " + (i + 1) + ": " + e.getMessage());
@@ -114,6 +116,8 @@ public class FileManager {
             }
             try {
                 incidents.add(parseIncident(lines.get(i), i + 1, teams));
+            } catch (InvalidCsvDataException e) {
+                warn("Warning - skipped " + e.getMessage());
             } catch (WildlifeRescueException | IllegalArgumentException | IllegalStateException e) {
                 warn("Warning - skipped " + incidentsFile + " line " + (i + 1) + ": " + e.getMessage());
             }
