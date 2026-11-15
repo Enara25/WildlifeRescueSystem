@@ -19,6 +19,7 @@ import model.RescueTeam;
 import model.Reptile;
 import model.TeamStatus;
 import service.FileManager;
+import service.IncidentManager;
 import service.PriorityCalculator;
 import service.TeamMatcher;
 
@@ -27,6 +28,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -54,6 +60,10 @@ public class SystemTest {
         System.out.println("=== File integrity ===");
         testSaveAndLoad();
         testCorruptedFile();
+
+        System.out.println("=== Concurrency ===");
+        testConcurrentReports();
+        testConcurrentAssignment();
 
         System.out.println();
         System.out.println("Passed: " + passed + "   Failed: " + failed);
@@ -173,6 +183,58 @@ public class SystemTest {
         check("Only the 1 good team line is loaded from a corrupted file",
                 teams.size() == 1 && teams.get(0).getId().equals("T1"));
         check("A missing incidents file loads as empty (first run)", files.loadIncidents(teams).isEmpty());
+    }
+
+    // ================================================================ concurrency
+
+    /** 100 incidents reported at the same time by 10 threads: none lost, all IDs different. */
+    private static void testConcurrentReports() throws Exception {
+        IncidentManager manager = new IncidentManager();
+        PriorityCalculator calculator = new PriorityCalculator();
+        ExecutorService pool = Executors.newFixedThreadPool(10);
+        Set<String> ids = ConcurrentHashMap.newKeySet();         // a thread-safe Set
+
+        for (int i = 0; i < 100; i++) {
+            pool.submit(() -> {
+                RescueIncident incident = incident(new Bird("Crow", AnimalCondition.INJURED, true),
+                        LocationRisk.LOW, 1, false);              // the ID is created here, in many threads
+                calculator.assess(incident);
+                manager.addIncident(incident);
+                ids.add(incident.getId());
+                return null;
+            });
+        }
+        pool.shutdown();
+        pool.awaitTermination(10, TimeUnit.SECONDS);              // wait for every thread to finish
+
+        check("All 100 incidents reported at once are stored", manager.count() == 100);
+        check("All 100 incidents got different IDs", ids.size() == 100);
+    }
+
+    /**
+     * 20 threads try to give work to a team that has room for only 3 at the same time.
+     * Because RescueTeam.addIncident() is synchronized, exactly 3 must succeed.
+     */
+    private static void testConcurrentAssignment() throws Exception {
+        RescueTeam team = team("T8", Set.of(AnimalType.BIRD), "bird handling", List.of(), 3, TeamStatus.AVAILABLE);
+        ExecutorService pool = Executors.newFixedThreadPool(20);
+        AtomicInteger accepted = new AtomicInteger();             // a counter that is safe across threads
+
+        for (int i = 0; i < 20; i++) {
+            pool.submit(() -> {
+                try {
+                    team.addIncident(incident(new Bird("Myna", AnimalCondition.TRAPPED, true), LocationRisk.LOW, 1, false));
+                    accepted.incrementAndGet();
+                } catch (WildlifeRescueException e) {
+                    // expected for the threads that arrive after the team is full
+                }
+            });
+        }
+        pool.shutdown();
+        pool.awaitTermination(10, TimeUnit.SECONDS);
+
+        check("A team with room for 3 accepts exactly 3 of 20 simultaneous assignments", accepted.get() == 3);
+        check("The team's workload is exactly 3 (never over capacity)", team.getWorkload() == 3);
     }
 
     // ================================================================ helpers
