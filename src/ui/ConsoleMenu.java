@@ -153,6 +153,11 @@ public class ConsoleMenu {
         String id = InputValidator.readNonEmpty("Incident ID: ");
         RescueIncident incident = coordinator.getIncident(id);
         System.out.println("Current status: " + incident.getStatus());
+        if (incident.getStatus() == IncidentStatus.PENDING_ASSIGNMENT
+                || incident.getStatus() == IncidentStatus.COMPLETED) {
+            System.out.println("Only ASSIGNED or IN_PROGRESS incidents can be updated.");
+            return;
+        }
         System.out.println("1. IN_PROGRESS   2. COMPLETED");
         int choice = InputValidator.readInt("New status: ", 1, 2);
         IncidentStatus newStatus = (choice == 1) ? IncidentStatus.IN_PROGRESS : IncidentStatus.COMPLETED;
@@ -168,6 +173,11 @@ public class ConsoleMenu {
     private void registerTeam() throws WildlifeRescueException {
         System.out.println("--- Register rescue team ---");
         String id = InputValidator.readNonEmpty("Team ID: ");
+        // Bug fix: check the ID first, so the user is not asked every question for nothing.
+        if (coordinator.teamExists(id)) {
+            System.out.println("Team ID " + id + " already exists.");
+            return;
+        }
         List<String> members = splitList(InputValidator.readNonEmpty("Members (comma separated): "));
         Set<AnimalType> animalTypes = readAnimalTypes();
         Set<String> skills = new LinkedHashSet<>(splitList(
@@ -212,6 +222,10 @@ public class ConsoleMenu {
             System.out.println(incident);
         }
         String id = InputValidator.readNonEmpty("Incident ID: ");
+        if (coordinator.getIncident(id).getStatus() != IncidentStatus.PENDING_ASSIGNMENT) {
+            System.out.println("That incident is not waiting for a team.");
+            return;
+        }
         List<RescueTeam> suitable = coordinator.findTeams(id);
         if (suitable.isEmpty()) {
             System.out.println("No suitable team available. The incident stays PENDING_ASSIGNMENT.");

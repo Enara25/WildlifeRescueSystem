@@ -184,6 +184,10 @@ public class RescueCoordinator {
             throws TeamUnavailableException, MissingEquipmentException {
         RescueIncident incident = getIncident(incidentId);
         RescueTeam team = getTeam(teamId);
+        // Bug fix: assigning the same incident twice added it to a team's workload twice.
+        if (incident.getStatus() != IncidentStatus.PENDING_ASSIGNMENT) {
+            throw new IllegalStateException("Incident " + incident.getId() + " is already " + incident.getStatus());
+        }
 
         team.addIncident(incident);                      // may throw: nothing is changed then
         incident.assignTeam(team);
@@ -201,6 +205,10 @@ public class RescueCoordinator {
      */
     public void updateStatus(String incidentId, IncidentStatus newStatus) {
         RescueIncident incident = getIncident(incidentId);
+        // Bug fix: a rescue could be started or completed before any team was assigned.
+        if (incident.getStatus() == IncidentStatus.PENDING_ASSIGNMENT) {
+            throw new IllegalStateException("Incident " + incident.getId() + " has no team yet - assign a team first");
+        }
         incident.updateStatus(newStatus);               // throws if already COMPLETED
 
         if (newStatus == IncidentStatus.COMPLETED && incident.getAssignedTeam() != null) {
@@ -248,6 +256,11 @@ public class RescueCoordinator {
     /** Use case: View Incident. All incidents, most urgent first. */
     public List<RescueIncident> getAllIncidents() {
         return incidentManager.getAll();
+    }
+
+    /** True if a team with this ID is already registered. */
+    public boolean teamExists(String teamId) {
+        return findTeam(teamId) != null;
     }
 
     /** Returns a copy of the team list, so other classes cannot add or remove teams directly. */

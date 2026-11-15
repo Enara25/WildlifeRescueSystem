@@ -164,7 +164,7 @@ public final class InputValidator {
     /** For optional fields (e.g. email): any answer, including blank, is accepted. */
     public static String readOptional(String prompt) {
         System.out.print(prompt);
-        return SCANNER.nextLine().trim();
+        return nextLine();
     }
 
     public static int readInt(String prompt, int min, int max) {
@@ -214,13 +214,26 @@ public final class InputValidator {
     private static <T> T readUntilValid(String prompt, ValueParser<T> parser) {
         while (true) {
             System.out.print(prompt);
-            String line = SCANNER.nextLine();
+            String line = nextLine();
             try {
                 return parser.parse(line);
             } catch (Exception e) {
                 System.out.println("  Invalid input: " + e.getMessage());
             }
         }
+    }
+
+    /**
+     * Reads one typed line. Bug fix: if the input is closed (e.g. Ctrl+D), the
+     * program used to crash with NoSuchElementException; now it exits cleanly.
+     */
+    private static String nextLine() {
+        if (!SCANNER.hasNextLine()) {
+            System.out.println();
+            System.out.println("Input closed - exiting.");
+            System.exit(0);
+        }
+        return SCANNER.nextLine().trim();
     }
 
     /** "injured" -> "INJURED", "in progress" -> "IN_PROGRESS" (enum names are upper case). */
