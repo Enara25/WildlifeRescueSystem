@@ -1,3 +1,7 @@
+/*
+ * Urban Wildlife Rescue Coordination System
+ * Author: Enara Wickramasinghe (RGU ID: 2522833)
+ */
 package service;
 
 import exception.InvalidCsvDataException;

@@ -1,3 +1,7 @@
+/*
+ * Urban Wildlife Rescue Coordination System
+ * Author: Enara Wickramasinghe (RGU ID: 2522833)
+ */
 package service;
 
 import exception.DuplicateIncidentException;
@@ -172,6 +176,11 @@ public class RescueCoordinator {
     public List<RescueTeam> findTeams(String incidentId) {
         RescueIncident incident = getIncident(incidentId);
         return teamMatcher.findSuitableTeams(incident, teams);
+    }
+
+    /** The reason a team cannot take an incident, e.g. "missing equipment [net]". */
+    public String whyUnsuitable(String teamId, String incidentId) {
+        return teamMatcher.whyUnsuitable(getTeam(teamId), getIncident(incidentId));
     }
 
     /**

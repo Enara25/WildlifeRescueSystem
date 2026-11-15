@@ -229,6 +229,10 @@ public class ConsoleMenu {
         List<RescueTeam> suitable = coordinator.findTeams(id);
         if (suitable.isEmpty()) {
             System.out.println("No suitable team available. The incident stays PENDING_ASSIGNMENT.");
+            // Show why each team was rejected, so the coordinator knows what is missing.
+            for (RescueTeam team : coordinator.getTeams()) {
+                System.out.println("  " + team.getId() + ": " + coordinator.whyUnsuitable(team.getId(), id));
+            }
             return;
         }
 
